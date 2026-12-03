@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منصة الخال للاستعلام الذكي</title>
+  <style>
+    :root {
+      --bg: #090b10;
+      --card: #121622;
+      --border: #232a3d;
+      --gold: #f5b942;
+      --blue: #3b82f6;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --danger: #ef4444;
+      --success: #10b981;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #151b2e 0%, var(--bg) 70%);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .container {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 28px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(245, 185, 66, 0.12);
+      color: var(--gold);
+      border: 1px solid rgba(245, 185, 66, 0.35);
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 24px;
+      color: #fff;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 6px;
+    }
+    .search-box {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    input {
+      width: 100%;
+      padding: 15px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #0b0e17;
+      color: #fff;
+      font-size: 16px;
+      text-align: left;
+      direction: ltr;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus {
+      border-color: var(--gold);
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--gold), #d9941c);
+      color: #090b10;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+      transition: transform 0.15s, opacity 0.2s;
+    }
+    button:hover { opacity: 0.94; }
+    button:active { transform: scale(0.99); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .result-card {
+      margin-top: 22px;
+      background: #0b0e17;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: none;
+    }
+    .result-card.show { display: block; }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      gap: 12px;
+    }
+    .row:last-child { border-bottom: none; }
+    .label { color: var(--muted); font-size: 14px; }
+    .val { color: #fff; font-weight: 600; font-size: 15px; word-break: break-word; text-align: left; }
+    .error-msg {
+      color: var(--danger);
+      text-align: center;
+      font-weight: 600;
+      padding: 8px 0;
+    }
+    .footer {
+      margin-top: 22px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .footer a { color: var(--gold); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div class="badge">👑 منصة الخال | AI Search</div>
+      <h1>الاستعلام الذكي عن الأرقام</h1>
+      <div class="sub">أدخل الرقم مع رمز الدولة لعرض البيانات والنطق التلقائي</div>
+    </div>
+
+    <div class="search-box">
+      <input type="tel" id="phoneInput" placeholder="+9639xxxxxxxx" autocomplete="off" />
+      <button id="searchBtn" onclick="performSearch()">🔍 بحث الآن</button>
+    </div>
+
+    <div id="resultCard" class="result-card"></div>
+
+    <div class="footer">
+      تطوير <a href="https://t.me/i_tth2" target="_blank">الخال (@i_tth2)</a>
+    </div>
+  </div>
+
+  <script>
+    function speakAuto(text) {
+      if (!("speechSynthesis" in window) || !text) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = "ar-SA";
+      utter.rate = 1;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function extractFields(obj, collected = {}) {
+      if (Array.isArray(obj)) {
+        obj.forEach(item => extractFields(item, collected));
+      } else if (obj && typeof obj === "object") {
+        for (const [k, v] of Object.entries(obj)) {
+          const keyL = k.toLowerCase();
+          if (v && typeof v === "object") {
+            extractFields(v, collected);
+          } else if (v !== null && v !== undefined && String(v).trim() !== "") {
+            const valStr = String(v).trim();
+            if (["name", "full_name", "fullname", "displayname", "display_name"].includes(keyL) && !collected.name) {
+              collected.name = valStr;
+            } else if (["email", "gmail", "mail", "e-mail", "email_address", "emailaddress"].includes(keyL) && !collected.email) {
+              collected.email = valStr;
+            } else if (["carrier", "operator", "provider", "network"].includes(keyL) && !collected.carrier) {
+              collected.carrier = valStr;
+            } else if (["country", "country_code", "countrycode", "region", "location", "city"].includes(keyL) && !collected.country) {
+              collected.country = valStr;
+            } else if (["type", "number_type", "numbertype", "tag"].includes(keyL) && !collected.type) {
+              collected.type = valStr;
+            } else if (valStr.includes("@") && valStr.includes(".") && !collected.email) {
+              collected.email = valStr;
+            }
+          }
+        }
+      }
+      return collected;
+    }
+
+    async function performSearch() {
+      const input = document.getElementById("phoneInput");
+      const btn = document.getElementById("searchBtn");
+      const card = document.getElementById("resultCard");
+      const phone = input.value.trim().replace(/\s+/g, "");
+
+      if (!phone) {
+        card.innerHTML = `<div class="error-msg">⚠️ يرجى إدخال رقم الهاتف مع رمز الدولة.</div>`;
+        card.classList.add("show");
+        speakAuto("يرجى إدخال رقم الهاتف مع رمز الدولة.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "⏳ جاري البحث...";
+      card.innerHTML = `<div style="text-align:center;color:var(--muted);">🔎 جاري الاستعلام من الخادم...</div>`;
+      card.classList.add("show");
+
+      try {
+        const res = await fetch(`/api/search?number=${encodeURIComponent(phone)}`);
+        const data = await res.json();
+
+        if (!res.ok || data.error) {
+          const errText = data.error || "تعذر إتمام الاستعلام من الخادم.";
+          card.innerHTML = `<div class="error-msg">❌ ${errText}</div>`;
+          speakAuto(errText);
+          return;
+        }
+
+        const info = extractFields(data, {});
+        if (!info.name && typeof data.result === "string") {
+          info.name = data.result;
+        }
+        const finalName = info.name || "لم يتم العثور على اسم مسجل لهذا الرقم";
+
+        let html = `
+          <div class="row"><span class="label">📱 الرقم:</span><span class="val" dir="ltr">${phone}</span></div>
+          <div class="row"><span class="label">👤 الاسم:</span><span class="val">${finalName}</span></div>
+        `;
+        if (info.email) {
+          html += `<div class="row"><span class="label">📧 البريد الإلكتروني:</span><span class="val" dir="ltr">${info.email}</span></div>`;
+        }
+        if (info.carrier) {
+          html += `<div class="row"><span class="label">📡 الشركة المشغلة:</span><span class="val">${info.carrier}</span></div>`;
+        }
+        if (info.country) {
+          html += `<div class="row"><span class="label">🌍 الدولة:</span><span class="val">${info.country}</span></div>`;
+        }
+        if (info.type) {
+          html += `<div class="row"><span class="label">📌 النوع:</span><span class="val">${info.type}</span></div>`;
+        }
+
+        card.innerHTML = html;
+
+        let speechText = `النتيجة للرقم هي: ${finalName}.`;
+        if (info.country) speechText += ` الدولة: ${info.country}.`;
+        if (info.carrier) speechText += ` الشركة المشغلة: ${info.carrier}.`;
+        speakAuto(speechText);
+
+      } catch (e) {
+        const msg = "حدث خطأ أثناء الاتصال بالخادم.";
+        card.innerHTML = `<div class="error-msg">❌ ${msg}</div>`;
+        speakAuto(msg);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🔍 بحث الآن";
+      }
+    }
+
+    document.getElementById("phoneInput").addEventListener("keydown", function(e) {
+      if (e.key === "Enter") performSearch();
+    });
+  </script>
+</body>
+</html>
